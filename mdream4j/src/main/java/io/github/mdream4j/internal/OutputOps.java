@@ -228,48 +228,45 @@ final class OutputOps {
   }
 
   /**
-   * Whether text after an ampersand could still complete a character reference, so the ampersand
-   * must stay escaped.
+   * Whether {@code text[start, end)} could still complete a character reference, so the ampersand
+   * before it must stay escaped.
+   *
+   * <p>Only a bounded prefix can extend a reference: at most 32 name bytes or 7 digits. Scan that
+   * prefix instead of copying the remainder, so a long run of ampersands stays linear.
    */
-  private static boolean canExtendEntityReference(String tail) {
-    if (tail.isEmpty()) {
+  private static boolean canExtendEntityReference(String text, int start, int end) {
+    if (start >= end) {
       return true;
     }
-    char first = tail.charAt(0);
+    char first = text.charAt(start);
     if (first == '#') {
-      if (tail.length() >= 2 && (tail.charAt(1) == 'x' || tail.charAt(1) == 'X')) {
-        String digits = tail.substring(2);
-        return Scan.utf8Length(digits) <= 6 && allAscii(digits, true);
+      if (start + 1 < end && (text.charAt(start + 1) == 'x' || text.charAt(start + 1) == 'X')) {
+        return isAsciiDigitRun(text, start + 2, end, 6, true);
       }
-      String digits = tail.substring(1);
-      return digits.length() <= 7 && allAscii(digits, false);
+      return isAsciiDigitRun(text, start + 1, end, 7, false);
     }
-    String rest = tail.substring(1);
-    return Chars.isAsciiAlphabetic(first)
-        && Scan.utf8Length(rest) < 32
-        && allAsciiAlphanumeric(rest);
-  }
-
-  /** Whether every char is an ASCII letter or digit. */
-  private static boolean allAsciiAlphanumeric(String value) {
-    for (int i = 0; i < value.length(); i++) {
-      char c = value.charAt(i);
-      if (!(c < 128 && Chars.isAsciiAlphanumeric(c))) {
+    if (!Chars.isAsciiAlphabetic(first) || end - start - 1 >= 32) {
+      return false;
+    }
+    for (int i = start + 1; i < end; i++) {
+      char c = text.charAt(i);
+      if (c >= 128 || !Chars.isAsciiAlphanumeric(c)) {
         return false;
       }
     }
     return true;
   }
 
-  /** Whether every char is an ASCII digit, or an ASCII hex digit when {@code hex}. */
-  private static boolean allAscii(String value, boolean hex) {
-    for (int i = 0; i < value.length(); i++) {
-      char c = value.charAt(i);
-      boolean ok =
-          hex
-              ? ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
-              : (c >= '0' && c <= '9');
-      if (!ok) {
+  /** Whether {@code text[start, end)} holds at most {@code max} ASCII digits or hex digits. */
+  private static boolean isAsciiDigitRun(String text, int start, int end, int max, boolean hex) {
+    if (end - start > max) {
+      return false;
+    }
+    for (int i = start; i < end; i++) {
+      char c = text.charAt(i);
+      boolean digit = c >= '0' && c <= '9';
+      boolean hexDigit = hex && ((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'));
+      if (!digit && !hexDigit) {
         return false;
       }
     }
@@ -1030,7 +1027,7 @@ final class OutputOps {
               || (c == ']' && inLink)
               || (c == '|' && inTable)
               || (c == '>' && inBlockquote)
-              || (c == '&' && canExtendEntityReference(text.substring(index + 1)))
+              || (c == '&' && canExtendEntityReference(text, index + 1, len))
               || (c == '<'
                   && (index + 1 >= len
                       || Chars.isAsciiAlphabetic(text.charAt(index + 1))
