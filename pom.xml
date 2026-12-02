@@ -6,7 +6,7 @@
 
   <groupId>io.github.mdream4j</groupId>
   <artifactId>mdream4j-parent</artifactId>
-  <version>2.2.0.1-SNAPSHOT</version>
+  <version>2.2.1.1-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <name>mdream4j parent</name>
@@ -49,8 +49,8 @@
       version are the upstream version; see docs/VERSIONING.md. Keep the commit in sync with the
       parity pin in docs/REFERENCE.md.
     -->
-    <mdream.upstream.version>2.2.0</mdream.upstream.version>
-    <mdream.upstream.commit>63bfc0a6d86b5165833fd353d415415bf55cd561</mdream.upstream.commit>
+    <mdream.upstream.version>2.2.1</mdream.upstream.version>
+    <mdream.upstream.commit>6ab72c0e46de6d3eed1570d4f7b96643cdcd30a4</mdream.upstream.commit>
 
     <junit.version>5.11.4</junit.version>
     <bnd.version>6.4.0</bnd.version>
