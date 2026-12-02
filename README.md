@@ -4,15 +4,15 @@ A fast, dependency-free HTML to Markdown converter for Java, ported from
 [mdream](https://github.com/harlan-zw/mdream).
 
 - **Byte-identical to [upstream mdream](https://github.com/harlan-zw/mdream) at
-  [`63bfc0a`](https://github.com/harlan-zw/mdream/commit/63bfc0a6d86b5165833fd353d415415bf55cd561)**
-  (the 2.2.0 release)
+  [`6ab72c0`](https://github.com/harlan-zw/mdream/commit/6ab72c0e46de6d3eed1570d4f7b96643cdcd30a4)**
+  (the 2.2.1 release)
 - **Java 11** bytecode and API floor, **zero runtime dependencies**
 - **GraalVM native-image** clean: no configuration, no reflection, no FFM
 - **JPMS** module and **OSGi** bundle metadata
 - One-shot and streaming conversion, GFM output
 
-Status: **2.2.0.1-SNAPSHOT** (in development; tracks mdream 2.2.0). The conversion core is ported
-and verified against the Rust reference on a 1,364-case corpus, for markdown, text, HTML, metadata
+Status: **2.2.1.1-SNAPSHOT** (in development; tracks mdream 2.2.1). The conversion core is ported
+and verified against the Rust reference on a 1,365-case corpus, for markdown, text, HTML, metadata
 and streaming at six chunk sizes.
 
 ## Usage
@@ -83,8 +83,8 @@ first conversion in 0.9 ms.
 
 ## Versioning
 
-Versions are `<mdream-version>.<port-revision>`: `2.2.0.1` is the first release tracking mdream
-2.2.0, and the last segment increments for Java-side changes that do not move upstream. The
+Versions are `<mdream-version>.<port-revision>`: `2.2.1.1` is the first release tracking mdream
+2.2.1, and the last segment increments for Java-side changes that do not move upstream. The
 upstream release and parity commit are also recorded as POM properties and manifest headers. See
 [`docs/VERSIONING.md`](docs/VERSIONING.md).
 

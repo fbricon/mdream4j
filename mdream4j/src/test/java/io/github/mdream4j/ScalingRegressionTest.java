@@ -40,7 +40,8 @@ class ScalingRegressionTest {
     String markdown =
         assertTimeout(
             Duration.ofSeconds(5), () -> HtmlToMarkdown.convert(html, Options.defaults()));
-    assertEquals(DENSE_ENTITIES, markdown.length());
+    // Every decoded ampersand stays bare except the last, which ends the text and is escaped.
+    assertEquals(DENSE_ENTITIES + 1, markdown.length());
   }
 
   @Test
@@ -65,7 +66,8 @@ class ScalingRegressionTest {
     String html = repeat("&", 2 * DENSE_ENTITIES);
     String markdown =
         assertTimeout(Duration.ofSeconds(5), () -> HtmlToMarkdown.convert(html, capped));
-    assertEquals(2 * DENSE_ENTITIES, markdown.length());
+    // The run is capped after the last bare ampersand, which also ends the text and is escaped.
+    assertEquals(2 * DENSE_ENTITIES + 1, markdown.length());
   }
 
   @Test
@@ -74,7 +76,7 @@ class ScalingRegressionTest {
     String html = repeat("&", 2 * DENSE_ENTITIES);
     String markdown =
         assertTimeout(Duration.ofSeconds(5), () -> HtmlToMarkdown.convert(html, capped));
-    assertEquals(64 * 1024, markdown.length());
+    assertEquals(64 * 1024 + 1, markdown.length());
   }
 
   // === Streaming tokens that span chunks ===

@@ -731,7 +731,7 @@ final class ConvertState {
 
   private static int[] buildGfmByteFlags() {
     int[] table = new int[256];
-    long low = (1L << '*') | (1L << '<');
+    long low = (1L << '*') | (1L << '<') | (1L << '&');
     long high =
         (1L << ('[' - 64))
             | (1L << ('\\' - 64))
@@ -746,7 +746,7 @@ final class ConvertState {
     }
     table['\n'] |= GFM_NEWLINE_BIT;
     table['\r'] |= GFM_NEWLINE_BIT;
-    String active = "\\*_~`[]|><\n\r#-+=.) 0123456789";
+    String active = "\\*_~`[]|><&\n\r#-+=.) 0123456789";
     for (int i = 0; i < active.length(); i++) {
       table[active.charAt(i)] |= GFM_TEXT_ACTIVE_BIT;
     }

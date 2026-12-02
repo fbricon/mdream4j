@@ -924,7 +924,8 @@
 {"id":"rust-cap-044","html":"<ul><li><code>aaaa<blockquote><blockquote>q</blockquote></blockquote></code></li></ul>","options":{"maxNodeBytes":12}}
 {"id":"rust-cap-045","html":"<code><blockquote><p>q</p><p>r</p></blockquote>tail</code>","options":{"maxNodeBytes":4}}
 {"id":"rust-cap-046","html":"<ul><li><code>aaaa<blockquote><blockquote>q</blockquote></blockquote>tail</code></li></ul>","options":{"maxNodeBytes":8}}
-{"id":"rust-cap-047","html":"<ul><li>lead <code><blockquote><pre>q</pre></blockquote>tail</code></li></ul>","options":{"maxNodeBytes":16}}
+{"id":"rust-cap-047","html":"<ul><li>lead <code><blockquote><pre>q</pre></blockquote>tail</code></li></ul>","options":{"maxNodeBytes":5}}
+{"id":"rust-cap-048","html":"<ul><li>lead <code><blockquote><pre>q</pre></blockquote>tail</code></li></ul>","options":{"maxNodeBytes":16}}
 {"id":"rust-stream-001","html":"<ul><li><a href=\"/w\" title=\"W\"><pre><hr></pre></a></li></ul>","options":{}}
 {"id":"rust-stream-002","html":"<li><a href=\"/w\" title=\"W\"><pre><hr>","options":{}}
 {"id":"rust-stream-003","html":"<ul><li><a href=\"/w\" aria-label=\"W\"><pre><hr></pre></a></li></ul>","options":{}}

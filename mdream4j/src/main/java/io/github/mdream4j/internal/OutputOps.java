@@ -54,8 +54,8 @@ final class OutputOps {
     for (int c : new int[] {'<', '>', '\\'}) {
       table[c] |= DESTINATION_ESCAPE_BIT;
     }
-    // TITLE_ESCAPES: '"', '\\'
-    for (int c : new int[] {'"', '\\'}) {
+    // TITLE_ESCAPES: '"', '\\', LF, CR, '<'
+    for (int c : new int[] {'"', '\\', '\n', '\r', '<'}) {
       table[c] |= TITLE_ESCAPE_BIT;
     }
     // IMAGE_DESCRIPTION_ESCAPES: '&', '*', '<', '[', '\\', ']', '_', '`', '~'
@@ -150,12 +150,130 @@ final class OutputOps {
         writeMarkdownDestination(output, destination);
       }
       output.append(" \"");
-      writeAsciiEscaped(output, title, TITLE_ESCAPE_BIT);
+      writeMarkdownTitle(output, title);
       output.append('"');
     } else {
       writeMarkdownDestination(output, destination);
     }
     output.append(')');
+  }
+
+  /** Escapes a link title, keeping line breaks and HTML openers as character references. */
+  private static void writeMarkdownTitle(StringBuilder output, String title) {
+    int copied = 0;
+    int index = 0;
+    while (index < title.length()) {
+      char c = title.charAt(index);
+      if (c >= 256 || (ESCAPE_CLASS[c] & TITLE_ESCAPE_BIT) == 0) {
+        index++;
+        continue;
+      }
+      output.append(title, copied, index);
+      if (c == '\r') {
+        output.append("&#13;");
+      } else if (c == '\n') {
+        output.append("&#10;");
+      } else if (c == '<') {
+        output.append("&lt;");
+      } else {
+        output.append('\\').append(c);
+      }
+      index++;
+      copied = index;
+    }
+    output.append(title, copied, title.length());
+  }
+
+  /** Trims Rust's ASCII whitespace set from the start of {@code value}. */
+  private static String trimAsciiStart(String value) {
+    int start = 0;
+    while (start < value.length() && Chars.isAsciiWhitespace(value.charAt(start))) {
+      start++;
+    }
+    return start == 0 ? value : value.substring(start);
+  }
+
+  /**
+   * Whether a link label can lose its brackets. A label that ends in a backtick, opens with raw HTML
+   * or code, or starts with a wrapper the output keeps around its content must stay whole.
+   */
+  private static boolean canUnwrapLinkLabel(String value) {
+    if (value.endsWith("`")) {
+      return false;
+    }
+    value = trimAsciiStart(value);
+    while (true) {
+      if (value.startsWith(">")) {
+        value = trimAsciiStart(value.substring(1));
+        continue;
+      }
+      int digits = 0;
+      while (digits < value.length() && digits < 10 && isAsciiDigit(value.charAt(digits))) {
+        digits++;
+      }
+      char next = digits < value.length() ? value.charAt(digits) : 0;
+      int markerLen;
+      if ((digits == 0 && (next == '-' || next == '+' || next == '*'))
+          || (digits >= 1 && digits <= 9 && (next == '.' || next == ')'))) {
+        markerLen = digits + 1;
+      } else {
+        return !(value.startsWith("<") || value.startsWith("`"));
+      }
+      char after = markerLen < value.length() ? value.charAt(markerLen) : 0;
+      if (after != ' ' && after != '\t') {
+        return true;
+      }
+      value = trimAsciiStart(value.substring(markerLen));
+    }
+  }
+
+  /**
+   * Whether text after an ampersand could still complete a character reference, so the ampersand
+   * must stay escaped.
+   */
+  private static boolean canExtendEntityReference(String tail) {
+    if (tail.isEmpty()) {
+      return true;
+    }
+    char first = tail.charAt(0);
+    if (first == '#') {
+      if (tail.length() >= 2 && (tail.charAt(1) == 'x' || tail.charAt(1) == 'X')) {
+        String digits = tail.substring(2);
+        return Scan.utf8Length(digits) <= 6 && allAscii(digits, true);
+      }
+      String digits = tail.substring(1);
+      return digits.length() <= 7 && allAscii(digits, false);
+    }
+    String rest = tail.substring(1);
+    return Chars.isAsciiAlphabetic(first)
+        && Scan.utf8Length(rest) < 32
+        && allAsciiAlphanumeric(rest);
+  }
+
+  /** Whether every char is an ASCII letter or digit. */
+  private static boolean allAsciiAlphanumeric(String value) {
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      if (!(c < 128 && Chars.isAsciiAlphanumeric(c))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** Whether every char is an ASCII digit, or an ASCII hex digit when {@code hex}. */
+  private static boolean allAscii(String value, boolean hex) {
+    for (int i = 0; i < value.length(); i++) {
+      char c = value.charAt(i);
+      boolean ok =
+          hex
+              ? ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))
+              : (c >= '0' && c <= '9');
+      if (!ok) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static void writeImageDescription(StringBuilder output, String alt) {
@@ -266,6 +384,7 @@ final class OutputOps {
     return self.isMarkdown()
         && !self.hasTagOverrides
         && !self.preFencePending
+        && (self.depthMap[Consts.TAG_PRE] == 0 || self.codeSpans.isEmpty())
         && self.captionBoundary == ConvertState.CAPTION_BOUNDARY_NONE
         && self.captionFrames.isEmpty();
   }
@@ -911,9 +1030,10 @@ final class OutputOps {
               || (c == ']' && inLink)
               || (c == '|' && inTable)
               || (c == '>' && inBlockquote)
+              || (c == '&' && canExtendEntityReference(text.substring(index + 1)))
               || (c == '<'
-                  && index + 1 < len
-                  && (Chars.isAsciiAlphabetic(text.charAt(index + 1))
+                  && (index + 1 >= len
+                      || Chars.isAsciiAlphabetic(text.charAt(index + 1))
                       || text.charAt(index + 1) == '!'
                       || text.charAt(index + 1) == '/'
                       || text.charAt(index + 1) == '?'));
@@ -1233,6 +1353,7 @@ final class OutputOps {
         return 4;
       case Consts.TAG_KBD:
       case Consts.TAG_CODE:
+      case Consts.TAG_PRE:
       case Consts.TAG_SAMP:
       case Consts.TAG_VAR:
         return 5;
@@ -2474,6 +2595,7 @@ final class OutputOps {
     int liDepth = self.depthMap[Consts.TAG_LI];
     if (!self.plainText
         && self.depthMap[Consts.TAG_PRE] > 0
+        && self.codeSpans.isEmpty()
         && liDepth > 0
         && (text.indexOf('\n') >= 0 || lastChar == '\n')) {
       String indent = self.listIndent.toString();
@@ -2810,6 +2932,14 @@ final class OutputOps {
   }
 
   private static boolean wrapperEmitsInlineMarkdown(ConvertState self, ElementNode node) {
+    if (self.hasTagOverrides) {
+      TagOverride override = self.overrideForNode(node);
+      if (override != null
+          && ((override.enter() != null && !override.enter().isEmpty())
+              || (override.exit() != null && !override.exit().isEmpty()))) {
+        return true;
+      }
+    }
     if (node.tagId == Consts.TAG_A) {
       return self.inRawHtmlBlock() || node.attributes.containsBit(Consts.ATTR_HREF);
     }
@@ -2833,6 +2963,97 @@ final class OutputOps {
         || id == Consts.TAG_CITE
         || id == Consts.TAG_DFN
         || id == Consts.TAG_Q;
+  }
+
+  /** Whether a heading must use raw tags because an ancestor anchor or table cell would break it. */
+  private static boolean headingNeedsRawTags(ConvertState self) {
+    if (self.inTableCell()) {
+      return true;
+    }
+    if (self.depthMap[Consts.TAG_A] == 0) {
+      return false;
+    }
+    if (self.inRawHtmlBlock()) {
+      return true;
+    }
+    for (int i = 0; i < self.stack.size(); i++) {
+      ElementNode node = self.stack.get(i);
+      if (node.tagId != Consts.TAG_A) {
+        continue;
+      }
+      String href = node.attributes.getBit(Consts.ATTR_HREF);
+      if (href != null) {
+        if ((self.cleanFlags & ConvertState.CLEAN_EMPTY_LINKS) == 0 || !Url.isEmptyLinkHref(href)) {
+          return true;
+        }
+      } else if (wrapperEmitsInlineMarkdown(self, node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a {@code <pre>} under an open inline delimiter must keep its delimiters instead of
+   * opening a fence the wrapper would split.
+   */
+  private static boolean preKeepsInlineDelimiters(ConvertState self) {
+    if (self.inRawHtmlBlock() || self.inTableCell()) {
+      return false;
+    }
+    if (self.link.open && self.link.bracketEmitted) {
+      return true;
+    }
+    for (int i = self.stack.size() - 2; i >= 0; i--) {
+      ElementNode node = self.stack.get(i);
+      if (node.excludedFromMarkdown) {
+        continue;
+      }
+      int id = node.tagId;
+      boolean wrapper =
+          id == Consts.TAG_STRONG
+              || id == Consts.TAG_B
+              || id == Consts.TAG_DFN
+              || id == Consts.TAG_EM
+              || id == Consts.TAG_I
+              || id == Consts.TAG_DEL
+              || id == Consts.TAG_S
+              || id == Consts.TAG_STRIKE
+              || id == Consts.TAG_CITE
+              || id == Consts.TAG_FIGCAPTION;
+      if (wrapper
+          && (id == Consts.TAG_FIGCAPTION || wrapperEmitsInlineMarkdown(self, node))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a child of an open {@code <pre>} shares the inline code span that {@code <pre>} opened,
+   * so it writes no output of its own.
+   */
+  private static boolean isInlinePreChild(ConvertState self, ElementNode node, boolean enter) {
+    if (self.depthMap[Consts.TAG_PRE] == 0 || node.tagId == Consts.TAG_BR) {
+      return false;
+    }
+    if (self.codeSpans.isEmpty()) {
+      return false;
+    }
+    ConvertState.CodeSpanState span = self.codeSpans.get(self.codeSpans.size() - 1);
+    if (span.depth >= node.depth) {
+      return false;
+    }
+    if (!self.hasTagOverrides) {
+      return true;
+    }
+    TagOverride override = self.overrideForNode(node);
+    return override == null || (enter ? override.enter() == null : override.exit() == null);
+  }
+
+  /** Blank line the fence opener needs before it, or empty when the block already starts a line. */
+  private static String codeFenceLinePrefix(ConvertState self) {
+    return blockOpenNeedsBreak(self) ? "\n\n" : "";
   }
 
   private static boolean collapseWrapperEmitsInlineMarkdown(ConvertState self) {
@@ -3055,9 +3276,15 @@ final class OutputOps {
         if (self.inTableCell()) {
           return "<pre>";
         }
+        if (preKeepsInlineDelimiters(self)
+            && self.preFenceOwnerDepth == 0
+            && !self.preFencePending
+            && self.codeSpans.isEmpty()) {
+          return inlineCodeOpener(self, false);
+        }
         return null;
       case Consts.TAG_BR:
-        if (!self.codeSpans.isEmpty() && self.depthMap[Consts.TAG_PRE] == 0) {
+        if (!self.codeSpans.isEmpty()) {
           return " ";
         }
         if (self.inTableCell() || self.inHeading() || self.inRawHtmlBlock()) {
@@ -3078,7 +3305,7 @@ final class OutputOps {
       case Consts.TAG_H6:
         {
           int depth = tagId - Consts.TAG_H1;
-          if (self.depthMap[Consts.TAG_A] > 0 || self.inTableCell()) {
+          if (headingNeedsRawTags(self)) {
             return H_OPEN[depth];
           }
           if (self.listIndent.length() > 0
@@ -3199,7 +3426,7 @@ final class OutputOps {
           if (self.inTableCell()) {
             return "<code>";
           }
-          if (self.preFenceOwnerDepth != 0) {
+          if (self.preFenceOwnerDepth != 0 || !self.codeSpans.isEmpty()) {
             return null;
           }
           String lang = getLanguageFromAttributes(node);
@@ -3211,7 +3438,11 @@ final class OutputOps {
             String open = blockOpenPrefix(self, indent);
             return open + "```" + lang + "\n" + indent;
           }
-          return lang.isEmpty() ? "```\n" : "```" + lang + "\n";
+          String open = codeFenceLinePrefix(self);
+          if (lang.isEmpty() && open.isEmpty()) {
+            return "```\n";
+          }
+          return open + "```" + lang + "\n";
         }
         if (self.inRawHtmlBlock()) {
           return "<code>";
@@ -3376,7 +3607,7 @@ final class OutputOps {
       case Consts.TAG_H6:
         {
           int depth = tagId - Consts.TAG_H1;
-          if (self.depthMap[Consts.TAG_A] > 0 || self.inTableCell()) {
+          if (headingNeedsRawTags(self)) {
             return H_CLOSE[depth];
           }
           return null;
@@ -3426,6 +3657,10 @@ final class OutputOps {
       case Consts.TAG_PRE:
         if (self.inTableCell()) {
           return "</pre>";
+        }
+        if (!self.codeSpans.isEmpty()
+            && self.codeSpans.get(self.codeSpans.size() - 1).depth == node.depth) {
+          return Consts.MARKDOWN_INLINE_CODE;
         }
         if (self.preFenceOwnerDepth != self.depthMap[Consts.TAG_PRE]) {
           return null;
@@ -4236,20 +4471,6 @@ final class OutputOps {
     return true;
   }
 
-  private static boolean preInsideInline(ConvertState self) {
-    for (int i = 0; i < self.stack.size(); i++) {
-      if (self.stack.get(i).tagId == Consts.TAG_PRE) {
-        for (int j = 0; j < i; j++) {
-          if (self.stack.get(j).isInline) {
-            return true;
-          }
-        }
-        return false;
-      }
-    }
-    return false;
-  }
-
   /** Whether output lands inside the code block of a {@code <pre>} fence. */
   private static boolean inPreCodeFence(ConvertState self) {
     return self.codeFence != null
@@ -4266,8 +4487,7 @@ final class OutputOps {
     }
     // The fence took the tentative quote separator; restoring it would cut the fence.
     settleQuoteBoundaryAtFence(self);
-    if (!self.fencesUnreliable
-        && (preInsideInline(self) || !opensBlockLine(self, outputStart + markerOffset))) {
+    if (!self.fencesUnreliable && !opensBlockLine(self, outputStart + markerOffset)) {
       self.fencesUnreliable = true;
     }
     ConvertState.CodeFenceState fence = new ConvertState.CodeFenceState();
@@ -4511,7 +4731,33 @@ final class OutputOps {
   }
 
   /** Compute the closing delimiter for an inline code span and pad the opener. */
-  private static String finalizeCodeSpan(ConvertState self, ConvertState.CodeSpanState span) {
+  private static String finalizeCodeSpan(
+      ConvertState self, ConvertState.CodeSpanState span, boolean preservesEdgeSpaces) {
+    // Settle source whitespace before choosing padding. Break output stays literal.
+    if (preservesEdgeSpaces) {
+      self.lastTextNodeContainsWhitespace = false;
+      self.hasLastTextNode = false;
+    } else if (self.lastTextNodeContainsWhitespace && self.depthMap[Consts.TAG_PRE] == 0) {
+      int end = self.buffer.length();
+      int start = Math.max(end - self.lastContentCacheLen, span.contentStart);
+      if (self.lastContentCacheLen <= end) {
+        int trimmedEnd = end;
+        while (trimmedEnd > start && Chars.isAsciiWhitespace(self.buffer.charAt(trimmedEnd - 1))) {
+          trimmedEnd--;
+        }
+        if (trimmedEnd < end) {
+          clampItemMarkerEnd(self, trimmedEnd);
+          truncateBuffer(self, trimmedEnd);
+          self.lastContentCacheLen = trimmedEnd - start;
+          self.pendingInlineWhitespace = true;
+          self.pendingLeadingBlank = false;
+          self.pendingPairSeparator = false;
+          self.pendingDecodedBlank = false;
+        }
+      }
+      self.lastTextNodeContainsWhitespace = false;
+      self.hasLastTextNode = false;
+    }
     // A line can begin a Markdown block before the backtick closes.
     String rawContent = self.buffer.substring(span.contentStart);
     if (rawContent.indexOf('\n') >= 0 || rawContent.indexOf('\r') >= 0) {
@@ -4556,7 +4802,12 @@ final class OutputOps {
     }
     String content = self.buffer.substring(span.contentStart);
     int maxRun = maxBacktickRun(content);
+    boolean padded =
+        content.startsWith("`")
+            || content.endsWith("`")
+            || (preservesEdgeSpaces && content.startsWith(" ") && content.endsWith(" "));
     if (maxRun == 0
+        && !padded
         && span.contentStart > 0
         && self.buffer.charAt(span.contentStart - 1) == '`') {
       return "`";
@@ -4566,7 +4817,6 @@ final class OutputOps {
     for (int i = 0; i < count; i++) {
       delimiter.append('`');
     }
-    boolean padded = content.startsWith("`") || content.endsWith("`");
     StringBuilder opening = new StringBuilder();
     opening.append(self.buffer, span.outputStart, span.contentStart - 1);
     opening.append(delimiter);
@@ -5215,7 +5465,7 @@ final class OutputOps {
       String open = blockOpenPrefix(self, indent);
       fence = open + "```" + lang + "\n" + indent;
     } else {
-      fence = "```" + lang + "\n";
+      fence = codeFenceLinePrefix(self) + "```" + lang + "\n";
     }
     int outputStart = self.buffer.length();
     self.lastContentCacheLen = pushCodeSpanContent(self, fence, true);
@@ -5289,6 +5539,10 @@ final class OutputOps {
         && Chars.trimUnicode(linkText).isEmpty()) {
       dropEmptyLinkText(self, bracketPos, isInline);
       return true;
+    }
+
+    if (!canUnwrapLinkLabel(linkText)) {
+      return false;
     }
 
     String href = node.attributes.getBit(Consts.ATTR_HREF);
@@ -6039,6 +6293,9 @@ final class OutputOps {
       self.lastNodeIsInline = node.isInline;
       return;
     }
+    if (isInlinePreChild(self, node, true)) {
+      return;
+    }
     if (self.htmlFormat) {
       HtmlOutputOps.emitHtmlEnter(self);
       return;
@@ -6051,12 +6308,19 @@ final class OutputOps {
     }
 
     int tagId = node.tagId;
+    boolean isInline =
+        node.isInline
+            || (tagId == Consts.TAG_PRE
+                && !self.plainText
+                && preKeepsInlineDelimiters(self));
     TagOverride override = self.hasTagOverrides ? self.overrideForNode(node) : null;
     if (!self.plainText
         && tagId == Consts.TAG_PRE
         && self.preFenceOwnerDepth == 0
         && !self.preFencePending
-        && !self.inTableCell()) {
+        && !self.inTableCell()
+        && self.codeSpans.isEmpty()
+        && !preKeepsInlineDelimiters(self)) {
       self.preFencePending = true;
       self.preFencePendingDepth = self.depthMap[Consts.TAG_PRE];
       self.preFenceLang = getLanguageFromAttributes(node);
@@ -6161,7 +6425,7 @@ final class OutputOps {
         && (tagId == Consts.TAG_TH || tagId == Consts.TAG_TD)
         && self.depthMap[Consts.TAG_TABLE] <= 1) {
       self.tableRowOpenerPending = false;
-      String opener = tableRowOpener(self, node.isInline);
+      String opener = tableRowOpener(self, isInline);
       if (enterIsLiteral && output != null && !output.isEmpty()) {
         output = opener + output;
       } else {
@@ -6209,7 +6473,7 @@ final class OutputOps {
         && tagId == Consts.TAG_IMG) {
       String alt = node.attributes.get("alt");
       if (alt == null || allEcmascriptWhitespace(alt)) {
-        self.lastNodeIsInline = node.isInline;
+        self.lastNodeIsInline = isInline;
         return;
       }
     }
@@ -6231,7 +6495,7 @@ final class OutputOps {
     // Empty list containers emit nothing. Only an actual item replaces the
     // quote's pending continuation with list structure.
     if (quoteBoundaryPending(self)) {
-      output = settleQuoteBoundaryAtEnter(self, tagId, node.isInline, enterIsLiteral, output);
+      output = settleQuoteBoundaryAtEnter(self, tagId, isInline, enterIsLiteral, output);
     }
     // With no caption or quote state pending, and no blockquote entering, none of
     // the caption handling below can write or change state, so it is skipped.
@@ -6269,7 +6533,7 @@ final class OutputOps {
       }
       if (captionVisibleOutput || structuralQuote) {
         // An anchor without an href writes nothing, so it cannot carry the boundary.
-        if (captionVisibleOutput && node.isInline && quoteBoundaryPending(self)) {
+        if (captionVisibleOutput && isInline && quoteBoundaryPending(self)) {
           consumesCaptionBoundary = prepareInlineQuoteBoundary(self, enterIsLiteral);
         } else {
           consumesCaptionBoundary =
@@ -6305,7 +6569,7 @@ final class OutputOps {
         if (self.streaming) {
           self.link.holdReleased = true;
         }
-        self.lastNodeIsInline = node.isInline;
+        self.lastNodeIsInline = isInline;
         return;
       }
     }
@@ -6352,7 +6616,7 @@ final class OutputOps {
       self.pendingInlineWhitespace = false;
       self.lastTextNodeContainsWhitespace = false;
       self.hasLastTextNode = false;
-      self.lastNodeIsInline = node.isInline;
+      self.lastNodeIsInline = isInline;
       return;
     }
     if (self.plainText
@@ -6379,14 +6643,14 @@ final class OutputOps {
       self.pendingInlineWhitespace = false;
       self.lastTextNodeContainsWhitespace = false;
       self.hasLastTextNode = false;
-      self.lastNodeIsInline = node.isInline;
+      self.lastNodeIsInline = isInline;
       return;
     }
 
     if (tagId == Consts.TAG_LI && !self.plainText && !self.inTableCell()) {
       self.listRulePending = false;
       int outputStart = self.buffer.length();
-      writeOutput(self, true, node.isInline, configuredNewLines, output, enterIsLiteral);
+      writeOutput(self, true, isInline, configuredNewLines, output, enterIsLiteral);
       recordItemMarker(self, node.index, outputStart);
       return;
     }
@@ -6401,11 +6665,11 @@ final class OutputOps {
     int outputStart = self.buffer.length();
     int pending = self.pendingEmphasis;
     writeOutput(
-        self, true, node.isInline, configuredNewLines, output, enterIsLiteral || captionHeadingEnter);
+        self, true, isInline, configuredNewLines, output, enterIsLiteral || captionHeadingEnter);
     if (openVoidEnter) {
       self.lastNodeIsInline = true;
     }
-    if (enterIsLiteral && node.isInline && self.buffer.length() > outputStart) {
+    if (enterIsLiteral && isInline && self.buffer.length() > outputStart) {
       self.literalOpenerEnds.add(new int[] {node.depth, self.drained + self.buffer.length()});
     }
 
@@ -6455,7 +6719,9 @@ final class OutputOps {
           quoteOnItemMarker ? self.buffer.length() - outputStart : 0;
     }
 
-    if (!self.plainText && !enterIsLiteral && isInlineCodeTag(tagId)) {
+    if (!self.plainText
+        && !enterIsLiteral
+        && (isInlineCodeTag(tagId) || tagId == Consts.TAG_PRE)) {
       if (self.rawCodeOwnerDepth < 0
           && self.buffer.length() > outputStart
           && (output != null && output.equals("<code>")
@@ -6464,7 +6730,8 @@ final class OutputOps {
                   && output.equals(Consts.MARKDOWN_INLINE_CODE)))) {
         self.rawCodeOwnerDepth = node.depth;
       }
-      if (self.depthMap[Consts.TAG_PRE] == 0) {
+      if (self.depthMap[Consts.TAG_PRE] == 0
+          || (tagId == Consts.TAG_PRE && preKeepsInlineDelimiters(self))) {
         if (!self.inRawHtmlBlock() && output != null) {
           boolean openerEmitted =
               self.buffer.length() > outputStart && endsWith(self.buffer, output);
@@ -6537,7 +6804,7 @@ final class OutputOps {
           && Chars.hasVisible(output)) {
         self.openMarkers.clear();
       }
-      if (!node.isInline && !self.openMarkers.isEmpty()) {
+      if (!isInline && !self.openMarkers.isEmpty()) {
         self.openMarkers.clear();
       }
       return;
@@ -6551,7 +6818,11 @@ final class OutputOps {
             || inlineMarkerType(tagId) != 0);
     boolean codeSpanMarker = self.depthMap[Consts.TAG_PRE] == 0 && !self.inRawHtmlBlock();
     int markerTag =
-        !enterIsLiteral && (tagId != Consts.TAG_CODE || codeSpanMarker) ? tagId : -1;
+        !enterIsLiteral
+                && (tagId != Consts.TAG_CODE || codeSpanMarker)
+                && (tagId != Consts.TAG_PRE || isInline)
+            ? tagId
+            : -1;
     boolean keepsMarkers =
         tagId == Consts.TAG_A && (self.cleanFlags & ConvertState.CLEAN_EMPTY_LINK_TEXT) != 0;
     boolean exitIsOverridden = override != null && override.exit() != null;
@@ -6559,16 +6830,16 @@ final class OutputOps {
         self, markerTag, output, outputStart, keepsMarkers, !exitIsOverridden, pending);
     // An element that writes nothing, like a dropped `<svg>`, is no boundary.
     boolean hasOwnOutput = output != null && !output.isEmpty();
-    if (!node.isInline
+    if (!isInline
         && (configuredNewLines > 0 || hasOwnOutput)
         && !self.openMarkers.isEmpty()) {
       releaseMarkersAtBlock(self);
     }
     if (consumesCaptionBoundary
-        && (!node.isInline || tagId == Consts.TAG_IMG || tagId == Consts.TAG_BR)) {
+        && (!isInline || tagId == Consts.TAG_IMG || tagId == Consts.TAG_BR)) {
       self.captionBoundary = ConvertState.CAPTION_BOUNDARY_NONE;
     } else if (opensCaption
-        && node.isInline
+        && isInline
         && tagId != Consts.TAG_IMG
         && tagId != Consts.TAG_BR
         && self.captionBoundary == ConvertState.CAPTION_BOUNDARY_NONE) {
@@ -6609,8 +6880,16 @@ final class OutputOps {
   }
 
   static void emitExitElement(ConvertState self, ElementNode node) {
+    if (isInlinePreChild(self, node, false)) {
+      return;
+    }
     int tagId = node.tagId;
-    boolean isInline = node.isInline;
+    boolean ownsPreFence = tagId == Consts.TAG_PRE;
+    boolean isInline =
+        node.isInline
+            || (ownsPreFence
+                && !self.codeSpans.isEmpty()
+                && self.codeSpans.get(self.codeSpans.size() - 1).depth == node.depth);
     if (tagId == Consts.TAG_LI) {
       self.listRulePending = false;
     }
@@ -6656,7 +6935,6 @@ final class OutputOps {
       }
       self.headingBreakPending = false;
     }
-    boolean ownsPreFence = tagId == Consts.TAG_PRE;
     boolean closesOwnPreFence =
         tagId == Consts.TAG_PRE && self.preFenceOwnerDepth == self.depthMap[Consts.TAG_PRE];
     if (self.hasTagOverrides) {
@@ -6738,9 +7016,7 @@ final class OutputOps {
     }
 
     ConvertState.CodeSpanState closingCodeSpan = null;
-    if (isInlineCodeTag(tagId) && self.depthMap[Consts.TAG_PRE] == 0
-        && !self.inRawHtmlBlock()
-        && !self.codeSpans.isEmpty()) {
+    if ((isInlineCodeTag(tagId) || ownsPreFence) && !self.codeSpans.isEmpty()) {
       ConvertState.CodeSpanState top = self.codeSpans.get(self.codeSpans.size() - 1);
       if (top.depth == node.depth) {
         closingCodeSpan = self.codeSpans.remove(self.codeSpans.size() - 1);
@@ -6894,7 +7170,9 @@ final class OutputOps {
     }
 
     int newLines;
-    if (captionExit || consumesCaptionBoundary || voidSpacingAtEnter) {
+    if (closesOwnPreFence && !hasOverride && self.depthMap[Consts.TAG_LI] == 0) {
+      newLines = Math.max(2, config[1]);
+    } else if (captionExit || consumesCaptionBoundary || voidSpacingAtEnter) {
       newLines = 0;
     } else if (tagId == Consts.TAG_HR && !self.blockquotes.isEmpty()) {
       newLines = Math.min(1, config[1]);
@@ -6903,7 +7181,12 @@ final class OutputOps {
     }
     boolean codeSpanMarker =
         self.depthMap[Consts.TAG_PRE] == 0 && !self.inRawHtmlBlock();
-    int markerTag = (!hasOverride && (tagId != Consts.TAG_CODE || codeSpanMarker)) ? tagId : -1;
+    int markerTag =
+        (!hasOverride
+                && (tagId != Consts.TAG_CODE || codeSpanMarker)
+                && (tagId != Consts.TAG_PRE || closingCodeSpan != null))
+            ? tagId
+            : -1;
     if (dropEmptyMarkerPair(self, markerTag, output, isInline)) {
       if (tagId == Consts.TAG_LI) {
         self.listRulePending = false;
@@ -6912,13 +7195,7 @@ final class OutputOps {
       return;
     }
     if (!self.openMarkers.isEmpty()) {
-      int releaseNewLines =
-          captionExit || consumesCaptionBoundary || voidSpacingAtEnter
-              ? 0
-              : (tagId == Consts.TAG_HR && !self.blockquotes.isEmpty()
-                  ? Math.min(1, config[1])
-                  : config[1]);
-      boolean writes = releaseNewLines > 0 || (output != null && !output.isEmpty());
+      boolean writes = newLines > 0 || (output != null && !output.isEmpty());
       if (hasOverride || isInline || writes) {
         releaseMarkersOnExit(self, hasOverride || !isInline, output);
       } else {
@@ -6927,12 +7204,23 @@ final class OutputOps {
     }
     if (closingCodeSpan != null && !hasOverride) {
       if (closingCodeSpan.openerEmitted
-          && closingCodeSpan.exhausted
-          && self.buffer.length() == closingCodeSpan.contentStart) {
+          && ((closingCodeSpan.exhausted
+                  && self.buffer.length() == closingCodeSpan.contentStart)
+              || (ownsPreFence
+                  && allWhitespaceFrom(self.buffer, closingCodeSpan.contentStart)))) {
         truncateBuffer(self, closingCodeSpan.outputStart);
         output = null;
       } else if (closingCodeSpan.openerEmitted) {
-        output = finalizeCodeSpan(self, closingCodeSpan);
+        if (ownsPreFence && self.link.open && self.link.bracketEmitted) {
+          for (int i = self.stack.size() - 1; i >= 0; i--) {
+            ElementNode ancestor = self.stack.get(i);
+            if (ancestor.tagId == Consts.TAG_A) {
+              ancestor.childTextNodeIndex = Math.max(1, ancestor.childTextNodeIndex);
+              break;
+            }
+          }
+        }
+        output = finalizeCodeSpan(self, closingCodeSpan, ownsPreFence);
       } else {
         output = null;
       }
@@ -8059,6 +8347,9 @@ final class OutputOps {
                 && Chars.regionEquals(buffer, textEnd + 3, linkEnd - 1, fragment);
       }
       if (!matched || containsSortedHeadingSlug(self.headingSlugs, fragment)) {
+        continue;
+      }
+      if (!canUnwrapLinkLabel(buffer.substring(bracketStart + 1, textEnd))) {
         continue;
       }
       removals.add(new int[] {bracketStart, bracketStart + 1, link.bracketCloser});

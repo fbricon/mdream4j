@@ -15,20 +15,20 @@ It has three jobs:
 
 [`tools/upstream`](../tools/upstream) is a shallow submodule of
 [mdream](https://github.com/harlan-zw/mdream) at
-**[`63bfc0a`](https://github.com/harlan-zw/mdream/commit/63bfc0a6d86b5165833fd353d415415bf55cd561)**,
-the [`v2.2.0` release](https://github.com/harlan-zw/mdream/releases/tag/v2.2.0). It carries every
+**[`6ab72c0`](https://github.com/harlan-zw/mdream/commit/6ab72c0e46de6d3eed1570d4f7b96643cdcd30a4)**,
+the [`v2.2.1` release](https://github.com/harlan-zw/mdream/releases/tag/v2.2.1). It carries every
 commit merged since the previous pin,
-[`9ea07b84`](https://github.com/harlan-zw/mdream/commit/9ea07b841c29f7d26ebb4122829ecb3201265bc3)
-(2.0.3 plus thirteen post-release fixes), and the port covers that whole range.
+[`63bfc0a`](https://github.com/harlan-zw/mdream/commit/63bfc0a6d86b5165833fd353d415415bf55cd561)
+(the 2.2.0 release), and the port covers that whole range.
 
-The project version records this release as its first three segments (`2.2.0.N`); see
+The project version records this release as its first three segments (`2.2.1.N`); see
 [`VERSIONING.md`](VERSIONING.md) for the scheme and the port-revision rules.
 
 ```shell
 git submodule update --init --depth 1 tools/upstream
 cd tools/upstream
-git fetch --depth 1 origin 63bfc0a6d86b5165833fd353d415415bf55cd561
-git checkout 63bfc0a
+git fetch --depth 1 origin 6ab72c0e46de6d3eed1570d4f7b96643cdcd30a4
+git checkout 6ab72c0
 ```
 
 This section is the canonical record of the pin; `README.md` and `AGENTS.md` link here.

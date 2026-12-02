@@ -83,9 +83,9 @@ class PackagingTest {
   void osgiManifestRecordsTheUpstreamParityPin() throws IOException {
     Attributes attributes = manifest();
 
-    assertEquals("2.2.0", string(attributes, "Mdream4j-Upstream-Version"));
+    assertEquals("2.2.1", string(attributes, "Mdream4j-Upstream-Version"));
     assertEquals(
-        "63bfc0a6d86b5165833fd353d415415bf55cd561",
+        "6ab72c0e46de6d3eed1570d4f7b96643cdcd30a4",
         string(attributes, "Mdream4j-Upstream-Commit"));
   }
 
