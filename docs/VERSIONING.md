@@ -84,3 +84,46 @@ Move every POM at once, including the profile-gated reference and benchmark modu
 
 Do not activate `-Pwith-reference` or `-Pwith-bench` for the release build: those modules are not
 published.
+
+## Publishing
+
+Releases are started from the Actions tab: run the `release` workflow on `main`. It:
+
+1. computes the release version from the current POM (`2.2.0.2-SNAPSHOT` → `2.2.0.2`) and writes
+   the plan to the run summary;
+2. sets every POM to the release version, commits `chore(release): <version>`, tags `v<version>`
+   and pushes both to `main`;
+3. waits for approval on the `release` environment;
+4. checks out the tag, builds, signs and deploys with `./mvnw -B -Prelease deploy`, waiting until
+   Central publishes;
+5. sets every POM to the next port revision (`2.2.0.3-SNAPSHOT`), commits and pushes.
+
+The optional `version` input overrides the computed version, for example when syncing to a new
+upstream release. A run that finds the POM already at the release version resumes the previous
+release instead of releasing twice. `dry_run` builds and signs without committing, tagging, pushing
+or uploading.
+
+Create a `release` environment with required reviewers to gate step 3; without one the workflow runs
+unattended. Rejecting the deployment leaves the release commit and tag in place: re-run the workflow
+to resume, or revert the commit and delete the tag to abandon the release. To review the release in
+the Central Portal instead, set `autoPublish` to `false` in the root POM; the publish job then waits
+for the manual publish before step 5 runs.
+
+Configure these repository secrets once:
+
+| Secret | Value |
+|---|---|
+| `CENTRAL_USERNAME` | Sonatype Central Portal user token username |
+| `CENTRAL_PASSWORD` | Sonatype Central Portal user token password |
+| `GPG_PRIVATE_KEY` | base64-encoded armored GPG private key |
+| `MAVEN_GPG_PASSPHRASE` | passphrase of the GPG key |
+
+If `main` becomes protected, add a `RELEASE_TOKEN` secret with a fine-grained PAT that can push
+commits and tags; the workflow falls back to `GITHUB_TOKEN` otherwise.
+
+The public half of the signing key must be published to `keys.openpgp.org` and
+`keyserver.ubuntu.com` before the first release. The `io.github.mdream4j` namespace must be verified
+in the Central Portal against the `mdream4j` GitHub organization.
+
+To test the pipeline without uploading locally, run `./mvnw -B -Prelease -DskipPublishing=true
+deploy` with the same key.
