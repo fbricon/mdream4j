@@ -29,27 +29,51 @@ public final class Filter {
     this.processChildren = builder.processChildren;
   }
 
-  /** Includes only elements matching the given selectors. */
+  /**
+   * Includes only elements matching the given selectors.
+   *
+   * @param selectors the CSS selectors to keep; must not be {@code null} or contain
+   *     {@code null}
+   * @return the filter
+   */
   public static Filter include(String... selectors) {
     return builder().include(selectors).build();
   }
 
-  /** Excludes elements matching the given selectors. */
+  /**
+   * Excludes elements matching the given selectors.
+   *
+   * @param selectors the CSS selectors to remove; must not be {@code null} or contain
+   *     {@code null}
+   * @return the filter
+   */
   public static Filter exclude(String... selectors) {
     return builder().exclude(selectors).build();
   }
 
-  /** Returns a builder for a filter with no selectors. */
+  /**
+   * Returns a builder for a filter with no selectors.
+   *
+   * @return a new builder
+   */
   public static Builder builder() {
     return new Builder();
   }
 
-  /** Selectors to keep, or an empty list. */
+  /**
+   * Selectors to keep, or an empty list.
+   *
+   * @return an unmodifiable list of selectors
+   */
   public List<String> include() {
     return include;
   }
 
-  /** Selectors to remove, or an empty list. */
+  /**
+   * Selectors to remove, or an empty list.
+   *
+   * @return an unmodifiable list of selectors
+   */
   public List<String> exclude() {
     return exclude;
   }
@@ -59,6 +83,8 @@ public final class Filter {
    *
    * <p>With {@code false}, only elements that match an {@code include} selector themselves are
    * kept, even inside a matching ancestor.
+   *
+   * @return {@code true} when children of an included element are kept
    */
   public boolean processChildren() {
     return processChildren;
@@ -98,7 +124,13 @@ public final class Filter {
 
     private Builder() {}
 
-    /** Adds selectors to keep. */
+    /**
+     * Adds selectors to keep.
+     *
+     * @param selectors the CSS selectors to keep; must not be {@code null} or contain
+     *     {@code null}
+     * @return this builder
+     */
     public Builder include(String... selectors) {
       Objects.requireNonNull(selectors, "selectors");
       for (String selector : selectors) {
@@ -107,7 +139,13 @@ public final class Filter {
       return this;
     }
 
-    /** Adds selectors to remove. */
+    /**
+     * Adds selectors to remove.
+     *
+     * @param selectors the CSS selectors to remove; must not be {@code null} or contain
+     *     {@code null}
+     * @return this builder
+     */
     public Builder exclude(String... selectors) {
       Objects.requireNonNull(selectors, "selectors");
       for (String selector : selectors) {
@@ -116,13 +154,23 @@ public final class Filter {
       return this;
     }
 
-    /** Sets whether children of an excluded element are still processed. */
+    /**
+     * Sets whether children of an excluded element are still processed.
+     *
+     * @param enabled {@code true} to keep the subtree of included elements
+     * @return this builder
+     */
     public Builder processChildren(boolean enabled) {
       this.processChildren = enabled;
       return this;
     }
 
-    /** Builds an immutable {@link Filter}. */
+    /**
+     * Builds an immutable {@link Filter}.
+     *
+     * @return the new filter
+     * @throws IllegalStateException when no include or exclude selector was added
+     */
     public Filter build() {
       if (include.isEmpty() && exclude.isEmpty()) {
         throw new IllegalStateException("a filter needs at least one include or exclude selector");

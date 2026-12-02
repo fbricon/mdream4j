@@ -26,12 +26,20 @@ public final class ChunkLoc {
     this.to = to;
   }
 
-  /** First line, one-based. */
+  /**
+   * First line, one-based.
+   *
+   * @return the first line number
+   */
   public int from() {
     return from;
   }
 
-  /** Last line, one-based and inclusive. */
+  /**
+   * Last line, one-based and inclusive.
+   *
+   * @return the last line number
+   */
   public int to() {
     return to;
   }

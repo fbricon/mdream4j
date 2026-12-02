@@ -40,17 +40,27 @@ public final class ChunkMetadata {
    * {@code h6} and ordered from the outermost heading inwards.
    *
    * <p>Returns an empty map when no heading encloses the chunk.
+   *
+   * @return the heading hierarchy, never {@code null}
    */
   public Map<String, String> headers() {
     return headers;
   }
 
-  /** Code-fence language of the chunk, or {@code null} when it has none. */
+  /**
+   * Code-fence language of the chunk, or {@code null} when it has none.
+   *
+   * @return the code-fence language, or {@code null}
+   */
   public String code() {
     return code;
   }
 
-  /** Line range covered by the chunk, or {@code null} when unknown. */
+  /**
+   * Line range covered by the chunk, or {@code null} when unknown.
+   *
+   * @return the line range, or {@code null}
+   */
   public ChunkLoc loc() {
     return loc;
   }

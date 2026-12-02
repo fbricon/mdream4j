@@ -36,12 +36,18 @@ public final class SplitterOptions {
   /**
    * Returns the default options: split on h2 to h6, strip header lines, 1000
    * bytes per chunk and 200 bytes of overlap.
+   *
+   * @return the shared default options
    */
   public static SplitterOptions defaults() {
     return DEFAULTS;
   }
 
-  /** Returns a builder initialised with the default options. */
+  /**
+   * Returns a builder initialised with the default options.
+   *
+   * @return a new builder
+   */
   public static Builder builder() {
     return new Builder();
   }
@@ -57,22 +63,38 @@ public final class SplitterOptions {
     return headersToSplitOn.clone();
   }
 
-  /** Whether every non-blank line becomes its own chunk. */
+  /**
+   * Whether every non-blank line becomes its own chunk.
+   *
+   * @return {@code true} when enabled
+   */
   public boolean returnEachLine() {
     return returnEachLine;
   }
 
-  /** Whether header lines are removed from chunk content. */
+  /**
+   * Whether header lines are removed from chunk content.
+   *
+   * @return {@code true} when header lines are stripped
+   */
   public boolean stripHeaders() {
     return stripHeaders;
   }
 
-  /** Maximum chunk size in UTF-8 bytes. */
+  /**
+   * Maximum chunk size in UTF-8 bytes.
+   *
+   * @return the maximum chunk size
+   */
   public int chunkSize() {
     return chunkSize;
   }
 
-  /** Overlap in UTF-8 bytes between size-based chunks. */
+  /**
+   * Overlap in UTF-8 bytes between size-based chunks.
+   *
+   * @return the overlap size
+   */
   public int chunkOverlap() {
     return chunkOverlap;
   }
@@ -127,25 +149,42 @@ public final class SplitterOptions {
      * Sets the heading levels to split on.
      *
      * @param levels levels from 1 to 6; others are ignored during splitting
+     * @return this builder
      */
     public Builder headersToSplitOn(int... levels) {
       this.headersToSplitOn = levels.clone();
       return this;
     }
 
-    /** Returns each non-blank line as an individual chunk. */
+    /**
+     * Returns each non-blank line as an individual chunk.
+     *
+     * @param value {@code true} to return one chunk per non-blank line
+     * @return this builder
+     */
     public Builder returnEachLine(boolean value) {
       this.returnEachLine = value;
       return this;
     }
 
-    /** Removes header lines from chunk content when {@code true}. */
+    /**
+     * Removes header lines from chunk content when {@code true}.
+     *
+     * @param value {@code true} to strip header lines
+     * @return this builder
+     */
     public Builder stripHeaders(boolean value) {
       this.stripHeaders = value;
       return this;
     }
 
-    /** Sets the maximum chunk size in UTF-8 bytes. */
+    /**
+     * Sets the maximum chunk size in UTF-8 bytes.
+     *
+     * @param size the maximum size; must be greater than or equal to {@code 0}
+     * @return this builder
+     * @throws IllegalArgumentException when {@code size} is negative
+     */
     public Builder chunkSize(int size) {
       if (size < 0) {
         throw new IllegalArgumentException("chunkSize must be >= 0");
@@ -154,7 +193,13 @@ public final class SplitterOptions {
       return this;
     }
 
-    /** Sets the overlap in UTF-8 bytes between size-based chunks. */
+    /**
+     * Sets the overlap in UTF-8 bytes between size-based chunks.
+     *
+     * @param overlap the overlap; must be greater than or equal to {@code 0}
+     * @return this builder
+     * @throws IllegalArgumentException when {@code overlap} is negative
+     */
     public Builder chunkOverlap(int overlap) {
       if (overlap < 0) {
         throw new IllegalArgumentException("chunkOverlap must be >= 0");
@@ -163,7 +208,11 @@ public final class SplitterOptions {
       return this;
     }
 
-    /** Builds immutable {@link SplitterOptions}. */
+    /**
+     * Builds immutable {@link SplitterOptions}.
+     *
+     * @return the new options
+     */
     public SplitterOptions build() {
       return new SplitterOptions(this);
     }

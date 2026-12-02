@@ -32,7 +32,11 @@ public final class MdreamConverter {
     this.options = Objects.requireNonNull(options, "options");
   }
 
-  /** The options this converter was created with. */
+  /**
+   * The options this converter was created with.
+   *
+   * @return the immutable options snapshot
+   */
   public Options options() {
     return options;
   }
@@ -58,7 +62,11 @@ public final class MdreamConverter {
     return Engine.convertResult(html, options);
   }
 
-  /** Creates a streaming conversion with this converter's options. */
+  /**
+   * Creates a streaming conversion with this converter's options.
+   *
+   * @return a new stream
+   */
   public MarkdownStream newStream() {
     return Engine.newStream(options);
   }

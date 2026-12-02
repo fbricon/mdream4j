@@ -33,7 +33,12 @@ public final class Splitter {
 
   private Splitter() {}
 
-  /** Splits Markdown with the default {@link SplitterOptions}. */
+  /**
+   * Splits Markdown with the default {@link SplitterOptions}.
+   *
+   * @param markdown the text to split; must not be {@code null}
+   * @return the chunks in document order, empty when the input is blank
+   */
   public static List<MarkdownChunk> splitMarkdown(String markdown) {
     return splitMarkdown(markdown, SplitterOptions.defaults());
   }

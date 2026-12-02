@@ -37,22 +37,38 @@ public final class ExtractedElement {
         Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(attributes, "attributes")));
   }
 
-  /** The selector that matched. */
+  /**
+   * The selector that matched.
+   *
+   * @return the matched selector
+   */
   public String selector() {
     return selector;
   }
 
-  /** The element's lowercase tag name. */
+  /**
+   * The element's lowercase tag name.
+   *
+   * @return the tag name
+   */
   public String tagName() {
     return tagName;
   }
 
-  /** The element's text content. */
+  /**
+   * The element's text content.
+   *
+   * @return the text content
+   */
   public String textContent() {
     return textContent;
   }
 
-  /** The element's attributes, in document order. */
+  /**
+   * The element's attributes, in document order.
+   *
+   * @return an unmodifiable view of the attributes
+   */
   public Map<String, String> attributes() {
     return attributes;
   }

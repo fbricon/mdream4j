@@ -24,7 +24,13 @@ public final class Extraction {
     this.selectors = Collections.unmodifiableList(new ArrayList<>(selectors));
   }
 
-  /** Creates an extraction configuration for the given selectors. */
+  /**
+   * Creates an extraction configuration for the given selectors.
+   *
+   * @param selectors the CSS selectors to extract; must not be {@code null} or contain
+   *     {@code null}
+   * @return the extraction configuration
+   */
   public static Extraction of(String... selectors) {
     Objects.requireNonNull(selectors, "selectors");
     List<String> copy = new ArrayList<>(selectors.length);
@@ -34,7 +40,11 @@ public final class Extraction {
     return new Extraction(copy);
   }
 
-  /** Selectors whose matching elements are extracted. */
+  /**
+   * Selectors whose matching elements are extracted.
+   *
+   * @return an unmodifiable list of selectors
+   */
   public List<String> selectors() {
     return selectors;
   }
