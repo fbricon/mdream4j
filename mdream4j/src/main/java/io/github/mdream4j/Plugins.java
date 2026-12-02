@@ -38,47 +38,83 @@ public final class Plugins {
         Collections.unmodifiableMap(new LinkedHashMap<>(builder.tagOverrides));
   }
 
-  /** Returns a configuration with every plugin disabled. */
+  /**
+   * Returns a configuration with every plugin disabled.
+   *
+   * @return the shared disabled configuration
+   */
   public static Plugins none() {
     return NONE;
   }
 
-  /** Returns a configuration that restricts output to {@code <main>}. */
+  /**
+   * Returns a configuration that restricts output to {@code <main>}.
+   *
+   * @return the {@code <main>}-only configuration
+   */
   public static Plugins isolateMain() {
     return builder().isolateMain().build();
   }
 
-  /** Returns a builder with every plugin disabled. */
+  /**
+   * Returns a builder with every plugin disabled.
+   *
+   * @return a new builder
+   */
   public static Builder builder() {
     return new Builder();
   }
 
-  /** The content filter, or {@code null}. */
+  /**
+   * The content filter, or {@code null}.
+   *
+   * @return the content filter, or {@code null}
+   */
   public Filter filter() {
     return filter;
   }
 
-  /** Whether output is restricted to {@code <main>}. */
+  /**
+   * Whether output is restricted to {@code <main>}.
+   *
+   * @return {@code true} when enabled
+   */
   public boolean isolateMainEnabled() {
     return isolateMain;
   }
 
-  /** The frontmatter configuration, or {@code null}. */
+  /**
+   * The frontmatter configuration, or {@code null}.
+   *
+   * @return the frontmatter configuration, or {@code null}
+   */
   public Frontmatter frontmatter() {
     return frontmatter;
   }
 
-  /** Whether Tailwind class conversion is enabled. */
+  /**
+   * Whether Tailwind class conversion is enabled.
+   *
+   * @return {@code true} when enabled
+   */
   public boolean tailwindEnabled() {
     return tailwind;
   }
 
-  /** The extraction configuration, or {@code null}. */
+  /**
+   * The extraction configuration, or {@code null}.
+   *
+   * @return the extraction configuration, or {@code null}
+   */
   public Extraction extraction() {
     return extraction;
   }
 
-  /** Per-tag overrides keyed by lowercase tag name. */
+  /**
+   * Per-tag overrides keyed by lowercase tag name.
+   *
+   * @return an unmodifiable map of overrides
+   */
   public Map<String, TagOverride> tagOverrides() {
     return tagOverrides;
   }
@@ -124,46 +160,83 @@ public final class Plugins {
 
     private Builder() {}
 
-    /** Sets the content filter. */
+    /**
+     * Sets the content filter.
+     *
+     * @param filter the content filter; must not be {@code null}
+     * @return this builder
+     */
     public Builder filter(Filter filter) {
       this.filter = Objects.requireNonNull(filter, "filter");
       return this;
     }
 
-    /** Enables or disables restriction to {@code <main>}. */
+    /**
+     * Enables or disables restriction to {@code <main>}.
+     *
+     * @param enabled {@code true} to restrict output to {@code <main>}
+     * @return this builder
+     */
     public Builder isolateMain(boolean enabled) {
       this.isolateMain = enabled;
       return this;
     }
 
-    /** Enables restriction to {@code <main>}. */
+    /**
+     * Enables restriction to {@code <main>}.
+     *
+     * @return this builder
+     */
     public Builder isolateMain() {
       return isolateMain(true);
     }
 
-    /** Enables frontmatter with default metadata extraction. */
+    /**
+     * Enables frontmatter with default metadata extraction.
+     *
+     * @return this builder
+     */
     public Builder frontmatter() {
       return frontmatter(Frontmatter.defaults());
     }
 
-    /** Sets the frontmatter configuration. */
+    /**
+     * Sets the frontmatter configuration.
+     *
+     * @param frontmatter the frontmatter configuration; must not be {@code null}
+     * @return this builder
+     */
     public Builder frontmatter(Frontmatter frontmatter) {
       this.frontmatter = Objects.requireNonNull(frontmatter, "frontmatter");
       return this;
     }
 
-    /** Enables or disables Tailwind class conversion. */
+    /**
+     * Enables or disables Tailwind class conversion.
+     *
+     * @param enabled {@code true} to enable Tailwind class conversion
+     * @return this builder
+     */
     public Builder tailwind(boolean enabled) {
       this.tailwind = enabled;
       return this;
     }
 
-    /** Enables Tailwind class conversion. */
+    /**
+     * Enables Tailwind class conversion.
+     *
+     * @return this builder
+     */
     public Builder tailwind() {
       return tailwind(true);
     }
 
-    /** Sets the extraction configuration. */
+    /**
+     * Sets the extraction configuration.
+     *
+     * @param extraction the extraction configuration; must not be {@code null}
+     * @return this builder
+     */
     public Builder extraction(Extraction extraction) {
       this.extraction = Objects.requireNonNull(extraction, "extraction");
       return this;
@@ -172,6 +245,10 @@ public final class Plugins {
     /**
      * Adds or replaces an override for {@code tagName}. Names are normalised to
      * lowercase, matching the converter's lookup.
+     *
+     * @param tagName the tag name; must not be {@code null}
+     * @param override the override; must not be {@code null}
+     * @return this builder
      */
     public Builder tagOverride(String tagName, TagOverride override) {
       Objects.requireNonNull(tagName, "tagName");
@@ -180,7 +257,11 @@ public final class Plugins {
       return this;
     }
 
-    /** Builds an immutable {@link Plugins}. */
+    /**
+     * Builds an immutable {@link Plugins}.
+     *
+     * @return the new configuration
+     */
     public Plugins build() {
       return new Plugins(this);
     }

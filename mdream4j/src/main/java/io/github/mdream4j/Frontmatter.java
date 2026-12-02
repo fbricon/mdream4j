@@ -27,27 +27,48 @@ public final class Frontmatter {
     this.metaFields = Collections.unmodifiableList(new ArrayList<>(builder.metaFields));
   }
 
-  /** Enables the plugin with default metadata extraction. */
+  /**
+   * Enables the plugin with default metadata extraction.
+   *
+   * @return the default configuration
+   */
   public static Frontmatter defaults() {
     return builder().build();
   }
 
-  /** Enables the plugin and extracts the given extra {@code <meta>} names. */
+  /**
+   * Enables the plugin and extracts the given extra {@code <meta>} names.
+   *
+   * @param fields the extra meta names; must not be {@code null} or contain {@code null}
+   * @return the configuration
+   */
   public static Frontmatter withMetaFields(String... fields) {
     return builder().metaFields(fields).build();
   }
 
-  /** Returns a builder for a frontmatter configuration. */
+  /**
+   * Returns a builder for a frontmatter configuration.
+   *
+   * @return a new builder
+   */
   public static Builder builder() {
     return new Builder();
   }
 
-  /** Extra key/value pairs appended to the frontmatter. */
+  /**
+   * Extra key/value pairs appended to the frontmatter.
+   *
+   * @return an unmodifiable map of additional fields
+   */
   public Map<String, String> additionalFields() {
     return additionalFields;
   }
 
-  /** Additional meta names to extract beyond the defaults. */
+  /**
+   * Additional meta names to extract beyond the defaults.
+   *
+   * @return an unmodifiable list of meta names
+   */
   public List<String> metaFields() {
     return metaFields;
   }
@@ -83,14 +104,25 @@ public final class Frontmatter {
 
     private Builder() {}
 
-    /** Adds an extra frontmatter field. */
+    /**
+     * Adds an extra frontmatter field.
+     *
+     * @param name the field name; must not be {@code null}
+     * @param value the field value; must not be {@code null}
+     * @return this builder
+     */
     public Builder field(String name, String value) {
       additionalFields.put(
           Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));
       return this;
     }
 
-    /** Adds extra {@code <meta>} names to extract. */
+    /**
+     * Adds extra {@code <meta>} names to extract.
+     *
+     * @param fields the meta names; must not be {@code null} or contain {@code null}
+     * @return this builder
+     */
     public Builder metaFields(String... fields) {
       Objects.requireNonNull(fields, "fields");
       for (String field : fields) {
@@ -99,7 +131,11 @@ public final class Frontmatter {
       return this;
     }
 
-    /** Builds an immutable {@link Frontmatter}. */
+    /**
+     * Builds an immutable {@link Frontmatter}.
+     *
+     * @return the new configuration
+     */
     public Frontmatter build() {
       return new Frontmatter(this);
     }

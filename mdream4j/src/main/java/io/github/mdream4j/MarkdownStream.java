@@ -30,6 +30,10 @@ public interface MarkdownStream {
    */
   String finish();
 
-  /** Whether {@link Options#maxNodeBytes()} dropped content. */
+  /**
+   * Whether {@link Options#maxNodeBytes()} dropped content.
+   *
+   * @return {@code true} when content was dropped
+   */
   boolean truncated();
 }

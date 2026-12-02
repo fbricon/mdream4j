@@ -31,6 +31,10 @@ the 2.2.1 release, described in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 | Native-image smoke | `make native-smoke` |
 | Regenerate the golden corpus | `make goldens` |
 
+`verify` also runs `maven-javadoc-plugin` with `doclint=all` and
+`failOnWarnings=true` over the exported `io.github.mdream4j` package, so missing
+or stale Javadoc fails the build. The `internal` package is excluded.
+
 The reference profile needs the submodule and a Rust toolchain:
 
 ```shell
@@ -75,7 +79,8 @@ cargo build --release --manifest-path tools/reference/Cargo.toml
 
 - 2-space indentation, no tabs, roughly 100 columns.
 - 4-space continuation indent; one parameter per line when a signature does not fit.
-- Javadoc on every public type and method; use `{@code ...}` for literals.
+- Javadoc on every public type and method, including `@param` and `@return`
+  tags; use `{@code ...}` for literals.
 - New Java files start with the MIT header:
 
   ```java

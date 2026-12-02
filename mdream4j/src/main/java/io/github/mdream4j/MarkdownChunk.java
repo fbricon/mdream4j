@@ -26,12 +26,20 @@ public final class MarkdownChunk {
     this.metadata = Objects.requireNonNull(metadata, "metadata");
   }
 
-  /** The chunk text. */
+  /**
+   * The chunk text.
+   *
+   * @return the chunk text
+   */
   public String content() {
     return content;
   }
 
-  /** Metadata for this chunk. */
+  /**
+   * Metadata for this chunk.
+   *
+   * @return the chunk metadata
+   */
   public ChunkMetadata metadata() {
     return metadata;
   }

@@ -45,17 +45,29 @@ public final class MdreamResult {
     this.truncated = truncated;
   }
 
-  /** The converted output. */
+  /**
+   * The converted output.
+   *
+   * @return the converted output
+   */
   public String markdown() {
     return markdown;
   }
 
-  /** Extracted elements, or {@code null} when extraction was not requested. */
+  /**
+   * Extracted elements, or {@code null} when extraction was not requested.
+   *
+   * @return the extracted elements, or {@code null}
+   */
   public List<ExtractedElement> extracted() {
     return extracted;
   }
 
-  /** Frontmatter fields in document order, or {@code null} when not requested. */
+  /**
+   * Frontmatter fields in document order, or {@code null} when not requested.
+   *
+   * @return the frontmatter fields, or {@code null}
+   */
   public Map<String, String> frontmatter() {
     return frontmatter;
   }
@@ -64,6 +76,8 @@ public final class MdreamResult {
    * Whether {@link Options#maxNodeBytes()} dropped content. {@code false}
    * guarantees the output equals an uncapped conversion; {@code true} is
    * conservative.
+   *
+   * @return {@code true} when content may have been dropped
    */
   public boolean truncated() {
     return truncated;
