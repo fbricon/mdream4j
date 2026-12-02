@@ -98,6 +98,15 @@ class PackagingTest {
   }
 
   @Test
+  void shipsTheProjectLicenses() throws IOException {
+    for (String name : List.of("LICENSE", "LICENSE-mdream")) {
+      Path license = CLASSES.resolve("META-INF").resolve(name);
+      assertTrue(Files.exists(license), name + " is missing from the jar");
+      assertTrue(Files.size(license) > 0, name + " is empty");
+    }
+  }
+
+  @Test
   void shipsNoNativeImageConfiguration() {
     assertFalse(
         Files.exists(CLASSES.resolve("META-INF").resolve("native-image")),

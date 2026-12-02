@@ -1,0 +1,250 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (defaults to the current POM version without -SNAPSHOT)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Build and sign only; do not commit, tag, push or upload'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan the release
+    if: github.repository == 'mdream4j/mdream4j'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      next: ${{ steps.version.outputs.next }}
+      resume: ${{ steps.version.outputs.resume }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - id: version
+        name: Compute the release version
+        shell: bash
+        env:
+          REQUESTED_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          current="$(./mvnw -B -q help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            release="$REQUESTED_VERSION"
+          elif [[ "$current" == *-SNAPSHOT ]]; then
+            release="${current%-SNAPSHOT}"
+          else
+            release="$current"
+          fi
+          if [[ ! "$release" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$release' is not a release version (expected X.Y.Z.N)."
+            exit 1
+          fi
+          IFS=. read -r major minor patch port <<< "$release"
+          if (( port < 1 )); then
+            echo "::error::The port revision must be at least 1."
+            exit 1
+          fi
+          upstream="$(./mvnw -B -q help:evaluate -Dexpression=mdream.upstream.version -DforceStdout)"
+          if [[ "$major.$minor.$patch" != "$upstream" ]]; then
+            echo "::error::$release does not match mdream.upstream.version $upstream."
+            exit 1
+          fi
+          next="$major.$minor.$patch.$((port + 1))-SNAPSHOT"
+          # A POM already at the release version means a previous run was interrupted after the
+          # release commit but before the next SNAPSHOT bump: resume instead of releasing again.
+          if [[ "$current" == "$release" ]]; then
+            resume=true
+          else
+            resume=false
+          fi
+          if [[ "$resume" == false ]] && git rev-parse -q --verify "refs/tags/v$release" >/dev/null; then
+            echo "::error::Tag v$release already exists."
+            exit 1
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "resume=$resume" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Release plan"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Source | \`$(git rev-parse HEAD)\` |"
+            echo "| Current POM | \`$current\` |"
+            echo "| Release | \`$release\` (tag \`v$release\`) |"
+            echo "| Next development | \`$next\` |"
+            echo "| Mode | $([[ "$resume" == true ]] && echo 'resume' || echo 'new release') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  prepare:
+    name: Prepare the release commit and tag
+    needs: plan
+    if: github.event.inputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          # A PAT is only needed when main is protected; otherwise GITHUB_TOKEN can push.
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Apply the release version
+        if: needs.plan.outputs.resume != 'true'
+        shell: bash
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+        run: |
+          ./mvnw -B versions:set -DnewVersion="$RELEASE" -DprocessAllModules=true \
+            -DgenerateBackupPoms=false
+          sed -i -E \
+            "s#^Status: \*\*[^*]+\*\* \(in development; tracks mdream ([^)]+)\)\.#Status: **$RELEASE** (released; tracks mdream \1).#" \
+            README.md
+          grep -q "^Status: \*\*$RELEASE\*\*" README.md
+      - name: Commit and tag the release
+        if: needs.plan.outputs.resume != 'true'
+        shell: bash
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --signoff -m "chore(release): $RELEASE"
+          git push origin HEAD:main
+          git tag "v$RELEASE"
+          git push origin "v$RELEASE"
+      - name: Ensure the release tag exists
+        if: needs.plan.outputs.resume == 'true'
+        shell: bash
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/v$RELEASE" >/dev/null; then
+            git tag "v$RELEASE"
+            git push origin "v$RELEASE"
+          fi
+
+  publish:
+    name: Publish to Maven Central
+    needs: [plan, prepare]
+    if: github.event.inputs.dry_run != 'true'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: v${{ needs.plan.outputs.release }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          server-id: central
+          server-username: CENTRAL_USERNAME
+          server-password: CENTRAL_PASSWORD
+      - name: Import the GPG signing key
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import
+          gpg --list-secret-keys --keyid-format=long
+      - name: Build, sign and deploy
+        shell: bash
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: ./mvnw -B -Prelease deploy
+
+  finalize:
+    name: Start the next development version
+    needs: [plan, publish]
+    if: github.event.inputs.dry_run != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Bump to the next snapshot
+        shell: bash
+        env:
+          NEXT: ${{ needs.plan.outputs.next }}
+        run: |
+          ./mvnw -B versions:set -DnewVersion="$NEXT" -DprocessAllModules=true \
+            -DgenerateBackupPoms=false
+          sed -i -E \
+            "s#^Status: \*\*[^*]+\*\* \(released; tracks mdream ([^)]+)\)\.#Status: **$NEXT** (in development; tracks mdream \1).#" \
+            README.md
+          grep -q "^Status: \*\*$NEXT\*\*" README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --signoff -m "chore(release): start $NEXT"
+          git push origin HEAD:main
+
+  dry-run:
+    name: Dry run
+    needs: plan
+    if: github.event.inputs.dry_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Import the GPG signing key
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import
+      - name: Build and sign the release
+        shell: bash
+        env:
+          RELEASE: ${{ needs.plan.outputs.release }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          ./mvnw -B versions:set -DnewVersion="$RELEASE" -DprocessAllModules=true \
+            -DgenerateBackupPoms=false
+          ./mvnw -B -Prelease -DskipPublishing=true deploy
