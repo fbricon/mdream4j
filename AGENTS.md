@@ -31,6 +31,9 @@ the 2.2.1 release, described in [`docs/REFERENCE.md`](docs/REFERENCE.md).
 | Native-image smoke | `make native-smoke` |
 | Regenerate the golden corpus | `make goldens` |
 
+The wrapper pins Maven 3.10.2, and the POMs enforce Maven 3.10.2+ and JDK 11+; use `./mvnw`
+rather than a system `mvn`.
+
 `verify` also runs `maven-javadoc-plugin` with `doclint=all` and
 `failOnWarnings=true` over the exported `io.github.mdream4j` package, so missing
 or stale Javadoc fails the build. The `internal` package is excluded.

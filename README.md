@@ -94,8 +94,10 @@ upstream release and parity commit are also recorded as POM properties and manif
 ./mvnw verify
 ```
 
-Requires JDK 11 or newer. The build compiles with `--release 11` and uses the checked-in golden
-corpus, so no Rust, Node or submodule checkout is needed.
+Requires JDK 11 or newer and Maven 3.10.2 or newer. `./mvnw` downloads and runs the pinned
+Maven 3.10.2, and the build fails fast on older Maven versions. The build compiles with
+`--release 11` and uses the checked-in golden corpus, so no Rust, Node or submodule checkout is
+needed.
 
 The differential tests against the [Rust reference](https://github.com/harlan-zw/mdream) are
 opt-in:
